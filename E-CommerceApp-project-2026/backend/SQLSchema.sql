@@ -17,10 +17,11 @@ CREATE TABLE category(
 CREATE TABLE product(
     product_id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
     name VARCHAR(80) NOT NULL,
-    description VARCHAR(2000) NOT NULL,
+    description NVARCHAR(MAX) NOT NULL,
     price FLOAT NOT NULL,
     image_url VARCHAR(500) NOT NULL,
     quantity INT NOT NULL DEFAULT 0,
+    brand VARCHAR(80) NULL,
     category_id INT NOT NULL,
     CONSTRAINT FK_products_categories
         FOREIGN KEY (category_id)
@@ -158,7 +159,7 @@ CREATE TABLE ai_product_cache (
     FOREIGN KEY (product_id)
         REFERENCES product(product_id)
 );
-
+Select * FROM product
 select * from ai_product_cache
 
 -----------------------------  guest cart  -------------------------------------------
@@ -267,3 +268,34 @@ SELECT
 FROM product
 WHERE quantity <= 5
 ORDER BY quantity;
+
+
+--------------------------
+
+
+UPDATE ai_product_cache
+SET
+    competitor_data = N'[
+        {
+            "name": "Apple iPhone 13 Pro 128GB Silver - TechExchange",
+            "price": "R 8899",
+            "url": "https://techexchange.co.za/products/apple-iphone-13-pro-128gb-silver-pre-owned",
+            "image_url": "https://techexchange.co.za/cdn/shop/files/iPhone-13-Pro-White_3.png?v=1794851230&width=600"
+        },
+        {
+            "name": "Apple iPhone 13 Pro 128GB - Unbox ZA",
+            "price": "R 8699",
+            "url": "https://unboxza.com/product-category/apple/iphone-13-pro/",
+            "image_url": "https://unboxza.com/wp-content/uploads/2025/06/iPhone-13-Pro-Blue--600x600.webp"
+        },
+        {
+            "name": "Pre-owned iPhone 13 Pro 128GB - iPhoneVault SA",
+            "price": "R 10500",
+            "url": "https://iphonevaultsa.co.za/iphone-13-pro.html",
+            "image_url": "https://iphonevaultsa.co.za/assets/newimages/iphone-13-pro.webp"
+        }
+    ]',
+    updated_at = GETDATE()
+WHERE id = 2;
+
+SELECT * FROM ai_product_cache

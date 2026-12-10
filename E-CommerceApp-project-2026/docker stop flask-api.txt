@@ -1,0 +1,4 @@
+docker stop flask-api
+docker rm flask-api
+docker build -t rest-apis-flask-python .
+docker run -d -p 5005:5000 --name flask-api rest-apis-flask-python

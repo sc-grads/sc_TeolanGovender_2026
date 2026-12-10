@@ -16,11 +16,29 @@ from controllers.cart import blp as CartBlueprint
 from controllers.order import blp as OrderBlueprint
 from controllers.address import blp as AddressBlueprint
 from models.auditlog import AuditLogModel
+from chatbot.routes.chatbot import blp as chatbot_blp
 
 
 def create_app(db_url=None):
     app = Flask(__name__)
-    CORS(app)
+    CORS(
+        app,
+        resources={
+            r"/*": {
+                "origins": [
+                    "http://localhost:5173",
+                    "http://localhost:5174"
+                    ],
+                "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+                "allow_headers": [
+                    "Content-Type",
+                    "Authorization",
+                    "X-Guest-Token"
+                ],
+                "max_age": 600
+            }
+        }
+    )
 
     app.config["API_TITLE"] = "E-Commerce API"
     app.config["API_VERSION"] = "v1"
@@ -149,6 +167,7 @@ def create_app(db_url=None):
     api.register_blueprint(CartBlueprint)
     api.register_blueprint(OrderBlueprint)
     api.register_blueprint(AddressBlueprint)
+    app.register_blueprint(chatbot_blp)
     
 
     return app

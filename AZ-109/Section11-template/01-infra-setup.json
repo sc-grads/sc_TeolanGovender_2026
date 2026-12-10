@@ -1,0 +1,282 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "location": {
+      "type": "string",
+      "defaultValue": "southafricanorth",
+      "metadata": { "description": "Deployment region" }
+    },
+    "vnetName": {
+      "type": "string",
+      "defaultValue": "vnet-dev-san-01"
+    },
+    "vnetAddressSpace": {
+      "type": "array",
+      "defaultValue": [ "10.0.0.0/16" ]
+    },
+    "subnetName": {
+      "type": "string",
+      "defaultValue": "snet-dev-san-web-01"
+    },
+    "subnetPrefix": {
+      "type": "string",
+      "defaultValue": "10.0.0.0/24"
+    },
+    "nsgName": {
+      "type": "string",
+      "defaultValue": "nsg-az104-shared-san-01"
+    },    
+    "vmBaseName": {
+      "type": "string",
+      "defaultValue": "dev-web"
+    },
+    "vmSize": {
+      "type": "string",
+      "defaultValue": "Standard_DS1"
+    },
+    "adminUsername": {
+      "type": "string",
+      "defaultValue": "azureadmin"
+    },
+    "adminPassword": {
+      "type": "secureString"
+    },
+    "vmCount": {
+      "type": "int",
+      "defaultValue": 2,
+      "minValue": 2,
+      "maxValue": 2
+    },
+    "storageAccountName": {
+      "type": "string",
+      "defaultValue": "stcloudhubdevsan001",
+      "metadata": { "description": "Must be globally unique, 3-24 lowercase letters/numbers" }
+    }
+  },
+  "variables": {
+   "rulerdpName": "in-allow-rdp-admin",
+   "rulerdpPriority": 400,
+    "rdpPort": "3389",
+    "svcTagInternet": "Internet",
+    "httpDestIp": "10.0.0.4",
+    "httpPort": "80",
+    "ruleHttpName": "in-allow-http-from-internet-to-10-0-0-4",
+    "ruleHttpPriority": 410
+
+  },
+  "resources": [
+    {
+        "name": "avset-web-dev-san-01",
+        "type": "Microsoft.Compute/availabilitySets",
+        "apiVersion": "2024-11-01",
+        "location": "[resourceGroup().location]",
+        "sku": {
+                "name": "Aligned"
+            },
+        "properties": {
+                "platformFaultDomainCount":3,
+                "platformUpdateDomainCount":5
+        }
+     },
+    {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2024-07-01",
+      "name": "[parameters('nsgName')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "securityRules": [
+			{
+             "name": "[variables('rulerdpName')]",
+                        "properties": {
+                            "description": "[variables('rulerdpName')]",
+                            "protocol": "Tcp",
+                            "sourcePortRange": "*",
+                            "destinationPortRange": "[variables('rdpPort')]",
+                            "sourceAddressPrefix": "*",
+                            "destinationAddressPrefix": "*",
+                            "access": "Allow",
+                            "priority": "[variables('rulerdpPriority')]",
+                            "direction": "Inbound"
+                        }
+                    },
+                    {
+                        "name": "[variables('ruleHttpName')]",
+                        "properties": {
+                            "description": "[variables('ruleHttpName')]",
+                            "protocol": "Tcp",
+                            "sourcePortRange": "*",
+                            "destinationPortRange": "[variables('httpPort')]",
+                            "sourceAddressPrefix": "[variables('svcTagInternet')]",
+                            "destinationAddressPrefix": "[variables('httpDestIp')]",
+                            "access": "Allow",
+                            "priority": "[variables('ruleHttpPriority')]",
+                            "direction": "Inbound"
+                        }
+                    }
+]
+      }
+    },
+    {
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2024-10-01",
+      "name": "[parameters('vnetName')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "addressSpace": {
+          "addressPrefixes": "[parameters('vnetAddressSpace')]"
+        },
+        "subnets": [
+          {
+            "name": "[parameters('subnetName')]",
+            "properties": {
+              "addressPrefix": "[parameters('subnetPrefix')]",
+              "networkSecurityGroup": {
+                "id": "[resourceId('Microsoft.Network/networkSecurityGroups', parameters('nsgName'))]"
+              }
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', parameters('nsgName'))]"
+      ]
+    },
+    {
+  "type": "Microsoft.Network/publicIPAddresses",
+  "apiVersion": "2024-10-01",
+  "name": "[concat('pip-', parameters('vmBaseName'), '-', copyIndex(1))]",
+  "location": "[parameters('location')]",
+  "copy": {
+    "name": "pipCopy",
+    "count": "[parameters('vmCount')]"
+  },
+  "sku": {
+    "name": "Basic"
+  },
+  "properties": {
+    "publicIPAllocationMethod": "Dynamic",
+    "dnsSettings": {
+      "domainNameLabel": "[concat(parameters('vmBaseName'), '-', copyIndex(1), '-dns')]"
+    }
+  }
+},
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2024-10-01",
+      "name": "[concat('nic-', parameters('vmBaseName'), '-', copyIndex(1))]", 
+      "location": "[parameters('location')]",
+      "copy": {
+        "name": "nicCopy",
+        "count": "[parameters('vmCount')]"
+      },
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "privateIPAllocationMethod": "Dynamic",
+              "subnet": {
+                "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('vnetName'), parameters('subnetName'))]"
+              },
+               "publicIPAddress": {
+            "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat('pip-', parameters('vmBaseName'), '-', copyIndex(1)))]"
+          }             
+              
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', parameters('vnetName'))]",
+        "[resourceId('Microsoft.Network/publicIPAddresses', concat('pip-', parameters('vmBaseName'), '-', copyIndex(1)))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2024-03-01",
+      "name": "[concat('vm-', parameters('vmBaseName'), '-', copyIndex(1))]",
+      "location": "[parameters('location')]",
+      "copy": {
+        "name": "vmCopy",
+        "count": "[parameters('vmCount')]"
+      },
+      "properties": {
+        "hardwareProfile": {
+          "vmSize": "[parameters('vmSize')]"
+        },        
+        "osProfile": {
+          "computerName": "[concat('vm-', parameters('vmBaseName'), '-', copyIndex(1))]",
+          "adminUsername": "[parameters('adminUsername')]",
+          "adminPassword": "[parameters('adminPassword')]"
+        },
+        "storageProfile": {
+          "imageReference": {
+            "publisher": "MicrosoftWindowsServer",
+            "offer": "WindowsServer",
+            "sku": "2025-datacenter-g2",
+            "version": "latest"
+          },
+          "osDisk": {
+            "createOption": "FromImage",
+            "managedDisk": { "storageAccountType": "Premium_LRS" },
+            "deleteOption": "Delete"
+          }
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            {
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', concat('nic-', parameters('vmBaseName'), '-', copyIndex(1)))]"
+            }
+          ]
+        },
+         "availabilitySet":{
+            "id":"[resourceId('Microsoft.Compute/availabilitySets', 'avset-web-dev-san-01')]"
+        }
+         
+      },     
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', concat('nic-', parameters('vmBaseName'), '-', copyIndex(1)))]",
+        "[resourceId('Microsoft.Compute/availabilitySets', 'avset-web-dev-san-01')]"
+      ]
+    },   
+    {
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2025-01-01",
+      "name": "[parameters('storageAccountName')]",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "Standard_LRS"
+      },
+      "kind": "StorageV2"
+    },
+    {
+  "type": "Microsoft.Compute/virtualMachines/extensions",
+  "apiVersion": "2024-03-01",
+  "name": "[concat('vm-', parameters('vmBaseName'), '-', copyIndex(1), '/CustomScriptExtension')]",
+  "location": "[parameters('location')]",
+  "copy": {
+    "name": "cseCopy",
+    "count": "[parameters('vmCount')]"
+  },
+  "properties": {
+    "publisher": "Microsoft.Compute",
+    "type": "CustomScriptExtension",
+    "typeHandlerVersion": "1.10",
+    "autoUpgradeMinorVersion": true,
+    "settings": {
+      "fileUris": [
+        ""
+      ]
+    },
+    "protectedSettings": {
+      "commandToExecute": "[format('powershell -ExecutionPolicy Bypass -File .\\setup-iis.ps1')]"
+    }
+  },
+  "dependsOn": [
+    "[resourceId('Microsoft.Compute/virtualMachines', concat('vm-', parameters('vmBaseName'), '-', copyIndex(1)))]"
+  ]
+}
+  ]
+ 
+}

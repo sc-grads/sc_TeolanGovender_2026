@@ -7,6 +7,7 @@ class PlainProductSchema(Schema):
     description = fields.Str(required=True)
     price = fields.Float(required=True)
     image_url = fields.Str(required=True)
+    brand = fields.Str(allow_none=True)
     quantity = fields.Int(required=True)
 
 class PlainCategorySchema(Schema):
