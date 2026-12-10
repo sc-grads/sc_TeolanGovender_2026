@@ -10,6 +10,7 @@ export interface ProductProps {
   price: number;
   image_url: string;
   quantity: number;
+  brand: string;
   category_id: number;
   category?: CategoryProps;
 }

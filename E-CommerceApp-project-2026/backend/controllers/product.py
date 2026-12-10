@@ -1,4 +1,6 @@
+
 from flask.views import MethodView
+from flask import request
 from flask_jwt_extended import get_jwt, jwt_required
 from flask_smorest import Blueprint, abort
 from sqlalchemy.exc import SQLAlchemyError
@@ -17,68 +19,36 @@ blp = Blueprint("products", __name__, description="Operations on products")
 
 
 @blp.route("/product/<string:product_id>")
-#@blp.route("/product")
 class product(MethodView):
     @blp.response(200, ProductSchema)
     def get(self, product_id):
-        #employee_required() 
+        # employee_required()
         prod = ProductModel.query.get_or_404(product_id)
         return prod
 
     @jwt_required()
     def delete(self, product_id):
-        #jwt = get_jwt()
-        #if not jwt.get("is_admin"):
-            #abort(401, message="Admin privilege required.")
+        # jwt = get_jwt()
+        # if not jwt.get("is_admin"):
+        #     abort(401, message="Admin privilege required.")
 
         product = ProductModel.query.get_or_404(product_id)
         db.session.delete(product)
         db.session.commit()
         return {"message": "product deleted."}
 
-    '''
-    @jwt_required()
-    @blp.arguments(ProductSchema)
-    @blp.response(201, ProductSchema)
-    def patch(self, product_data, product_id):
-        item = ProductModel(**product_data)
-
-        product[product_id].update(product_data)
-        return product
-    '''
-
     @blp.arguments(ProductSchema)
     @blp.response(200, ProductSchema)
     def put(self, product_data, product_id):
         employee_required()
-        """Update an existing item from a dictionary."""
-        # item_data is automatically parsed, validated, and passed as a python dict
+
         product = ProductModel.query.get_or_404(product_id)
-            
-        # Update dictionary data
+
         for key, value in product_data.items():
             setattr(product, key, value)
 
         db.session.commit()
         return product
-
-    """
-    @jwt_required()
-    @blp.arguments(ProductSchema)
-    @blp.response(201, ProductSchema)
-    def post(self, product_data, product_id):
-        product = ProductModel(id=product_id, **product_data)
-
-        try:
-            db.session.add(product)
-            db.session.commit()
-        except SQLAlchemyError as e:
-            print("ITEM INSERT ERROR:", e)
-            db.session.rollback()
-            abort(500, message="An error occurred while inserting the item.")
-
-        return product
-    """
 
 
 @blp.route("/product/<string:product_id>/compare")
@@ -91,7 +61,6 @@ class ProductCompare(MethodView):
             product_id=product.product_id
         ).first()
 
-        # Return cached competitor results if less than 30 days old
         if (
             cache
             and cache.competitor_data
@@ -99,17 +68,13 @@ class ProductCompare(MethodView):
         ):
             return json.loads(cache.competitor_data)
 
-        # No cache or cache is older than 30 days - use Tavily
         results = compare_product(
             product.name,
             product.image_url
         )
 
-        # Create or update cache
         if not cache:
-            cache = AIProductCache(
-                product_id=product.product_id
-            )
+            cache = AIProductCache(product_id=product.product_id)
             db.session.add(cache)
 
         cache.competitor_data = json.dumps(results)
@@ -128,7 +93,6 @@ class ProductReviews(MethodView):
             product_id=product.product_id
         ).first()
 
-        # Return cached review results if less than 30 days old
         if (
             cache
             and cache.review_data
@@ -136,14 +100,10 @@ class ProductReviews(MethodView):
         ):
             return json.loads(cache.review_data)
 
-        # No cache or cache is older than 30 days - use Tavily
         results = find_youtube_reviews(product.name)
 
-        # Create or update cache
         if not cache:
-            cache = AIProductCache(
-                product_id=product.product_id
-            )
+            cache = AIProductCache(product_id=product.product_id)
             db.session.add(cache)
 
         cache.review_data = json.dumps(results)
@@ -154,9 +114,69 @@ class ProductReviews(MethodView):
 
 @blp.route("/product")
 class ProductList(MethodView):
-    @blp.response(200, ProductSchema(many=True))
+
+    
     def get(self):
-        return ProductModel.query.all()
+        # Read pagination and search parameters
+        search = request.args.get("search", "").strip()
+    
+        try:
+            page = int(request.args.get("page", 1))
+            per_page = int(request.args.get("per_page", 8))
+        except (TypeError, ValueError):
+            abort(400, message="Page and per_page must be valid integers.")
+    
+        if page < 1:
+            abort(400, message="Page must be greater than 0.")
+    
+        if per_page < 1:
+            abort(400, message="per_page must be greater than 0.")
+    
+        per_page = min(per_page, 100)
+    
+        # Start with the product query
+        query = ProductModel.query
+    
+        # Apply server-side search when a search term is provided
+        if search:
+            search_term = f"%{search}%"
+    
+            query = query.filter(
+                db.or_(
+                    ProductModel.name.ilike(search_term),
+                    ProductModel.description.ilike(search_term),
+                    ProductModel.product_id.cast(db.String).ilike(search_term)
+                )
+            )
+    
+        # Count products after applying search
+        total_products = query.count()
+    
+        total_pages = (
+            (total_products + per_page - 1) // per_page
+        )
+    
+        # Retrieve only the requested page
+        products = (
+            query
+            .order_by(ProductModel.product_id)
+            .offset((page - 1) * per_page)
+            .limit(per_page)
+            .all()
+        )
+    
+        return {
+            "products": ProductSchema(many=True).dump(products),
+            "pagination": {
+                "current_page": page,
+                "per_page": per_page,
+                "total_products": total_products,
+                "total_pages": total_pages,
+                "has_next": page < total_pages,
+                "has_previous": page > 1
+            }
+        }
+    
 
     @jwt_required()
     @blp.arguments(ProductSchema)
@@ -169,6 +189,7 @@ class ProductList(MethodView):
             db.session.add(product)
             db.session.commit()
         except SQLAlchemyError:
+            db.session.rollback()
             abort(500, message="An error occurred while inserting the product.")
 
         return product

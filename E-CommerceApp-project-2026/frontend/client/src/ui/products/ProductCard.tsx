@@ -1,4 +1,6 @@
+
 import { useNavigate } from "react-router-dom";
+import DOMPurify from "dompurify";
 import { type ProductProps } from "../../../type";
 import AddToCartBtn from "../cart/AddToCartBtn";
 
@@ -31,6 +33,11 @@ const ProductCard = ({ product }: ProductCardProps) => {
     navigate(`/product/${product.product_id}`);
   };
 
+  // Sanitise product description before rendering HTML
+  const sanitizedDescription = product.description
+    ? DOMPurify.sanitize(product.description)
+    : "";
+
   return (
     <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col h-full">
 
@@ -50,13 +57,16 @@ const ProductCard = ({ product }: ProductCardProps) => {
           </h2>
 
           <div className="relative group mt-2 min-h-[2.5rem]">
-            <p className="text-gray-500 text-sm line-clamp-2 cursor-pointer">
-              {product.description}
-            </p>
+            <div
+              className="text-gray-500 text-sm line-clamp-2 prose prose-sm max-w-none prose-headings:text-gray-600 prose-headings:text-sm prose-headings:font-semibold prose-p:text-gray-500 prose-p:text-sm prose-p:my-1 prose-ul:list-disc prose-ol:list-decimal"
+              dangerouslySetInnerHTML={{ __html: sanitizedDescription }}
+            />
 
             {product.description && product.description.length > 80 && (
-              <div className="absolute top-0 left-0 w-full p-3 bg-white border border-gray-200 shadow-xl rounded-lg opacity-0 pointer-events-none group-hover:opacity-100 transition-all duration-200 z-20 text-sm text-gray-700">
-                {product.description}
+              <div className="absolute top-0 left-0 w-full max-h-64 overflow-y-auto p-3 bg-white border border-gray-200 shadow-xl rounded-lg opacity-0 pointer-events-none group-hover:opacity-100 transition-all duration-200 z-20 text-sm text-gray-700 prose prose-sm max-w-none prose-headings:font-semibold prose-p:my-2 prose-ul:list-disc prose-ol:list-decimal">
+                <div
+                  dangerouslySetInnerHTML={{ __html: sanitizedDescription }}
+                />
               </div>
             )}
           </div>

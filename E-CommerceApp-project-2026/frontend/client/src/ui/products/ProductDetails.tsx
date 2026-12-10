@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
+import DOMPurify from "dompurify";
 import { config } from "../../../config";
 import { type ProductProps } from "../../../type";
 import AddToCartBtn from "../cart/AddToCartBtn";
@@ -58,30 +59,47 @@ const ProductDetails = () => {
   }, [product_id]);
 
   // Load similar products
+  
+  // Load similar products
   useEffect(() => {
     if (!product) return;
 
     const fetchSimilarProducts = async () => {
       try {
-        const res = await fetch(`${config.baseUrl}/product`);
-        const data: ProductProps[] = await res.json();
+        const res = await fetch(
+          `${config.baseUrl}/product?page=1&per_page=100`
+        );
 
-        const filteredProducts = data
+        if (!res.ok) {
+          throw new Error("Failed to fetch products");
+        }
+
+        const data = await res.json();
+
+        // Support the new paginated response
+        const allProducts: ProductProps[] = Array.isArray(data)
+          ? data
+          : data.products || [];
+
+        const filteredProducts = allProducts
           .filter(
             (item) =>
-              item.category_id === product.category_id &&
+              Number(item.category_id) === Number(product.category_id) &&
               item.product_id !== product.product_id
           )
           .slice(0, 5);
 
         setSimilarProducts(filteredProducts);
+
       } catch (error) {
         console.error("Error fetching similar products:", error);
+        setSimilarProducts([]);
       }
     };
 
     fetchSimilarProducts();
   }, [product]);
+
 
   // Automatically load competitor prices and YouTube reviews
   useEffect(() => {
@@ -136,6 +154,11 @@ const ProductDetails = () => {
     );
   }
 
+  // Sanitise product description for safe HTML rendering with backward compatibility for plain text
+  const sanitizedDescription = product.description
+    ? DOMPurify.sanitize(product.description)
+    : "";
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
 
@@ -153,8 +176,11 @@ const ProductDetails = () => {
 
         {/* Product Information */}
         <div>
-          <h1 className="text-3xl font-bold text-darkText">{product.name}</h1>
-          <p className="mt-4 text-gray-600">{product.description}</p>
+          <h1 className="text-3xl font-bold text-darkText-500">{product.name}</h1> <p className="text-sm text-gray-500">{product.brand}</p>
+          <div
+            className="mt-4 text-gray-600 prose prose-sm max-w-none prose-headings:text-darkText prose-p:text-gray-600 prose-ul:list-disc prose-ol:list-decimal prose-a:text-blue-600 prose-a:underline"
+            dangerouslySetInnerHTML={{ __html: sanitizedDescription }}
+          />
           <p className="mt-6 text-3xl font-bold text-darkText">R {Number(product.price).toFixed(2)}</p>
 
           <div className="mt-8 max-w-xs">
